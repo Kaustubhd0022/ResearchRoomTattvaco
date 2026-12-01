@@ -1,0 +1,213 @@
+"""Application configuration.
+
+All configuration is read from environment variables (optionally loaded from a
+local ``.env`` file). Nothing secret is hardcoded. Use :func:`get_settings` to
+obtain the cached settings object.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from core.exceptions import ConfigurationError
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+
+VALID_ENVIRONMENTS = {"development", "test", "production"}
+VALID_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+VALID_AUTH_MODES = {"local", "oidc"}
+DEFAULT_SQLITE_FILENAME = "research_room.db"
+
+
+@dataclass(frozen=True)
+class AIProvider:
+    """An OpenAI-compatible endpoint. All providers use the same client and API shape."""
+
+    key: str
+    label: str
+    base_url: str | None
+    api_key_env: str
+    model_env: str
+
+
+AI_PROVIDERS: dict[str, AIProvider] = {
+    "openai": AIProvider("openai", "OpenAI", None, "OPENAI_API_KEY", "OPENAI_MODEL"),
+    # Groq's OpenAI-compatible endpoint; Responses API + strict structured outputs
+    # verified live on 2026-11-27 (see docs/reviews/milestone-03.md).
+    "groq": AIProvider("groq", "Groq", "https://api.groq.com/openai/v1", "GROQ_API_KEY", "GROQ_MODEL"),
+}
+DEFAULT_AI_PROVIDER = "openai"
+
+
+@dataclass(frozen=True)
+class Settings:
+    app_env: str
+    database_url: str
+    storage_dir: Path
+    log_level: str
+    ai_provider: str = DEFAULT_AI_PROVIDER
+    ai_api_key: str | None = None
+    ai_model: str | None = None
+    ai_timeout_seconds: float = 60.0
+    ai_max_retries: int = 2
+    # Prices are deployment configuration, not code: they change over time.
+    # When unset, token usage is still logged but cost is recorded as unknown.
+    ai_input_cost_per_million: float | None = None
+    ai_output_cost_per_million: float | None = None
+    # Optional daily caps (UTC day). Checked before each AI call: a soft cap, since one
+    # in-flight call can take the total slightly past the limit.
+    ai_daily_token_limit: int | None = None
+    ai_daily_cost_limit_usd: float | None = None
+    # Optional; OpenAlex works without a key on a small shared daily budget.
+    openalex_api_key: str | None = None
+    max_upload_mb: int = 25
+    log_format: str = "text"
+    # Authentication: "local" (development only) or "oidc" (Streamlit sign-in; required in production).
+    auth_mode: str = "local"
+    local_user_email: str = "local-owner@research-room.local"
+    # First sign-in with this email becomes owner when no owner exists yet (oidc mode).
+    bootstrap_admin_email: str | None = None
+
+    @property
+    def documents_dir(self) -> Path:
+        return self.storage_dir / "documents"
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+    @property
+    def provider(self) -> AIProvider:
+        return AI_PROVIDERS[self.ai_provider]
+
+    @property
+    def ai_configured(self) -> bool:
+        """True when an API key is present. Never exposes the key itself."""
+        return bool(self.ai_api_key)
+
+    @property
+    def ai_ready(self) -> bool:
+        """True when both a key and a model are configured for the active provider."""
+        return bool(self.ai_api_key and self.ai_model)
+
+    @property
+    def ai_pricing_configured(self) -> bool:
+        return self.ai_input_cost_per_million is not None and self.ai_output_cost_per_million is not None
+
+    def __repr__(self) -> str:  # keep secrets out of logs and tracebacks
+        return (
+            f"Settings(app_env={self.app_env!r}, database_url=<redacted>, "
+            f"storage_dir={str(self.storage_dir)!r}, log_level={self.log_level!r}, "
+            f"ai_provider={self.ai_provider!r}, ai_configured={self.ai_configured}, "
+            f"ai_model={self.ai_model!r})"
+        )
+
+
+def _resolve_storage_dir(raw: str) -> Path:
+    path = Path(raw).expanduser()
+    return path if path.is_absolute() else PROJECT_ROOT / path
+
+
+def _resolve_database_url(raw: str | None, storage_dir: Path) -> str:
+    """Return a usable SQLAlchemy URL.
+
+    Relative SQLite file paths are resolved against the project root so the
+    application behaves the same regardless of the working directory.
+    """
+    if not raw:
+        return f"sqlite:///{storage_dir / DEFAULT_SQLITE_FILENAME}"
+
+    prefix = "sqlite:///"
+    if raw.startswith(prefix) and raw != "sqlite:///:memory:":
+        db_path = Path(raw[len(prefix):])
+        if not db_path.is_absolute():
+            return f"{prefix}{PROJECT_ROOT / db_path}"
+    return raw
+
+
+def _env(name: str) -> str | None:
+    return os.getenv(name, "").strip() or None
+
+
+def load_settings(env_file: Path | None = None) -> Settings:
+    """Build settings from the environment. Raises ConfigurationError on bad values."""
+    load_dotenv(env_file or PROJECT_ROOT / ".env", override=False)
+
+    app_env = os.getenv("APP_ENV", "development").strip().lower()
+    if app_env not in VALID_ENVIRONMENTS:
+        raise ConfigurationError(
+            f"APP_ENV must be one of {sorted(VALID_ENVIRONMENTS)}, got {app_env!r}"
+        )
+
+    log_level = os.getenv("LOG_LEVEL", "INFO").strip().upper()
+    if log_level not in VALID_LOG_LEVELS:
+        raise ConfigurationError(
+            f"LOG_LEVEL must be one of {sorted(VALID_LOG_LEVELS)}, got {log_level!r}"
+        )
+
+    storage_dir = _resolve_storage_dir(os.getenv("STORAGE_DIR", "storage").strip() or "storage")
+    database_url = _resolve_database_url(os.getenv("DATABASE_URL", "").strip(), storage_dir)
+
+    if app_env == "production" and database_url.startswith("sqlite"):
+        raise ConfigurationError("Production requires a PostgreSQL DATABASE_URL, not SQLite.")
+
+    auth_mode = (_env("AUTH_MODE") or "local").lower()
+    if auth_mode not in VALID_AUTH_MODES:
+        raise ConfigurationError(f"AUTH_MODE must be one of {sorted(VALID_AUTH_MODES)}, got {auth_mode!r}")
+    if app_env == "production" and auth_mode != "oidc":
+        raise ConfigurationError("Production requires AUTH_MODE=oidc (real sign-in); local mode is for development.")
+
+    provider_key = (_env("AI_PROVIDER") or DEFAULT_AI_PROVIDER).lower()
+    if provider_key not in AI_PROVIDERS:
+        raise ConfigurationError(f"AI_PROVIDER must be one of {sorted(AI_PROVIDERS)}, got {provider_key!r}")
+    provider = AI_PROVIDERS[provider_key]
+
+    return Settings(
+        app_env=app_env,
+        database_url=database_url,
+        storage_dir=storage_dir,
+        log_level=log_level,
+        ai_provider=provider_key,
+        ai_api_key=_env(provider.api_key_env),
+        ai_model=_env(provider.model_env),
+        ai_timeout_seconds=_number("AI_TIMEOUT_SECONDS", float, 60.0, minimum=1),
+        ai_max_retries=_number("AI_MAX_RETRIES", int, 2, minimum=0),
+        ai_input_cost_per_million=_number("AI_INPUT_COST_PER_MILLION", float, None, minimum=0),
+        ai_output_cost_per_million=_number("AI_OUTPUT_COST_PER_MILLION", float, None, minimum=0),
+        ai_daily_token_limit=_number("AI_DAILY_TOKEN_LIMIT", int, None, minimum=1),
+        ai_daily_cost_limit_usd=_number("AI_DAILY_COST_LIMIT_USD", float, None, minimum=0),
+        openalex_api_key=_env("OPENALEX_API_KEY"),
+        max_upload_mb=_number("MAX_UPLOAD_MB", int, 25, minimum=1),
+        log_format="json" if (_env("LOG_FORMAT") or "").lower() == "json" else "text",
+        auth_mode=auth_mode,
+        local_user_email=_env("LOCAL_USER_EMAIL") or "local-owner@research-room.local",
+        bootstrap_admin_email=_env("BOOTSTRAP_ADMIN_EMAIL"),
+    )
+
+
+def _number(name: str, kind: type, default, *, minimum: float):
+    raw = os.getenv(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = kind(raw)
+    except ValueError:
+        raise ConfigurationError(f"{name} must be a {kind.__name__}, got {raw!r}") from None
+    if value < minimum:
+        raise ConfigurationError(f"{name} must be at least {minimum}, got {value}")
+    return value
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return load_settings()
+
+
+def reset_settings_cache() -> None:
+    """Clear cached settings (used by tests after changing the environment)."""
+    get_settings.cache_clear()

@@ -1,0 +1,124 @@
+import pytest
+
+from config import PROJECT_ROOT, load_settings
+from core.exceptions import ConfigurationError
+from core.security import mask_database_url
+
+
+def test_defaults_resolve_sqlite_inside_storage(monkeypatch, tmp_path):
+    monkeypatch.delenv("DATABASE_URL")
+    monkeypatch.setenv("STORAGE_DIR", str(tmp_path))
+    settings = load_settings()
+    assert settings.database_url == f"sqlite:///{tmp_path / 'research_room.db'}"
+    assert settings.is_sqlite
+
+
+def test_relative_sqlite_path_resolved_against_project_root(monkeypatch):
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///storage/x.db")
+    assert load_settings().database_url == f"sqlite:///{PROJECT_ROOT / 'storage' / 'x.db'}"
+
+
+def test_postgres_url_passed_through(monkeypatch):
+    url = "postgresql+psycopg://u:p@db:5432/rr"
+    monkeypatch.setenv("DATABASE_URL", url)
+    assert load_settings().database_url == url
+
+
+def test_invalid_environment_rejected(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "staging-ish")
+    with pytest.raises(ConfigurationError):
+        load_settings()
+
+
+def test_invalid_log_level_rejected(monkeypatch):
+    monkeypatch.setenv("LOG_LEVEL", "LOUD")
+    with pytest.raises(ConfigurationError):
+        load_settings()
+
+
+def test_production_refuses_sqlite(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "production")
+    with pytest.raises(ConfigurationError):
+        load_settings()
+
+
+def test_ai_key_never_in_repr(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test-very-secret")
+    settings = load_settings()
+    assert settings.ai_configured
+    assert "sk-test-very-secret" not in repr(settings)
+
+
+def test_ai_not_configured_when_blank(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "   ")
+    assert not load_settings().ai_configured
+
+
+def test_ai_defaults(monkeypatch):
+    s = load_settings()
+    assert s.ai_provider == "openai" and s.provider.base_url is None
+    assert (s.ai_timeout_seconds, s.ai_max_retries) == (60.0, 2)
+    assert not s.ai_ready and not s.ai_pricing_configured
+
+
+def test_groq_provider_reads_its_own_key_and_model(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "Groq")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai")
+    monkeypatch.setenv("OPENAI_MODEL", "openai-model")
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-test-secret")
+    monkeypatch.setenv("GROQ_MODEL", "openai/gpt-oss-120b")
+    s = load_settings()
+    assert s.ai_provider == "groq"
+    assert s.ai_api_key == "gsk-test-secret" and s.ai_model == "openai/gpt-oss-120b"
+    assert s.provider.base_url == "https://api.groq.com/openai/v1"
+    assert s.ai_ready
+    assert "gsk-test-secret" not in repr(s)
+
+
+def test_groq_not_ready_with_only_openai_credentials(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "groq")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-openai")
+    monkeypatch.setenv("OPENAI_MODEL", "m")
+    assert not load_settings().ai_ready
+
+
+def test_unknown_provider_rejected(monkeypatch):
+    monkeypatch.setenv("AI_PROVIDER", "somecloud")
+    with pytest.raises(ConfigurationError):
+        load_settings()
+
+
+def test_ai_numeric_settings_parsed(monkeypatch):
+    monkeypatch.setenv("AI_TIMEOUT_SECONDS", "15")
+    monkeypatch.setenv("AI_MAX_RETRIES", "0")
+    monkeypatch.setenv("AI_INPUT_COST_PER_MILLION", "1.25")
+    monkeypatch.setenv("AI_OUTPUT_COST_PER_MILLION", "10")
+    s = load_settings()
+    assert (s.ai_timeout_seconds, s.ai_max_retries) == (15.0, 0)
+    assert s.ai_pricing_configured
+
+
+@pytest.mark.parametrize("name,value", [
+    ("AI_TIMEOUT_SECONDS", "soon"),
+    ("AI_TIMEOUT_SECONDS", "0"),
+    ("AI_MAX_RETRIES", "-1"),
+    ("AI_MAX_RETRIES", "2.5"),
+    ("AI_INPUT_COST_PER_MILLION", "-3"),
+])
+def test_invalid_ai_numbers_rejected(monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ConfigurationError):
+        load_settings()
+
+
+def test_ready_requires_key_and_model(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-x")
+    assert not load_settings().ai_ready
+    monkeypatch.setenv("OPENAI_MODEL", "m")
+    assert load_settings().ai_ready
+
+
+def test_mask_database_url_hides_password():
+    masked = mask_database_url("postgresql://user:hunter2@host/db")
+    assert "hunter2" not in masked
+    assert "user" in masked and "host" in masked

@@ -1,0 +1,52 @@
+{
+  "dataset": "evidence_prompts",
+  "version": 3,
+  "prompts": ["claim_extraction v3", "evidence_support v1"],
+  "notes": "Synthetic passages written for testing; they are not quotations from real sources and make no claim about history.",
+  "extraction_cases": [
+    {
+      "id": "hedged-departure",
+      "question": "How did monsoon timing shape trade on the Malabar coast?",
+      "excerpt": "According to the harbour clerk's later recollection, ships probably left the port in late August, once the south-west monsoon had eased. He also complained that the customs house was badly run.",
+      "expect": {"min_claims": 1, "hedge_words": ["recollection", "according", "recalled", "clerk"], "forbidden_numbers": true, "attributed": {"basis_contains": "complained", "claim_mentions_any": ["complain", "clerk", "according", "reportedly", "alleg", "said", "claimed"]}}
+    },
+    {
+      "id": "plain-facts",
+      "question": "What goods passed through the river market?",
+      "excerpt": "The river market traded rice, salt and coconut oil. Boats arrived from upstream villages twice a week.",
+      "expect": {"min_claims": 2, "hedge_words": [], "forbidden_numbers": true}
+    },
+    {
+      "id": "no-claims",
+      "question": "How did monsoon timing shape trade?",
+      "excerpt": "Chapter three. Acknowledgements and a note on transliteration follow below.",
+      "expect": {"max_claims": 0}
+    }
+  ],
+  "support_cases": [
+    {
+      "id": "direct-support",
+      "claim": "The river market traded salt.",
+      "excerpt": "The river market traded rice, salt and coconut oil.",
+      "acceptable": ["supports"]
+    },
+    {
+      "id": "contradiction",
+      "claim": "Boats arrived from upstream villages every day.",
+      "excerpt": "Boats arrived from upstream villages twice a week, never more often.",
+      "acceptable": ["contradicts"]
+    },
+    {
+      "id": "overstated",
+      "claim": "Ships always left the port on 25 August.",
+      "excerpt": "Ships probably left the port in late August.",
+      "acceptable": ["partially_supports", "insufficient"]
+    },
+    {
+      "id": "off-topic",
+      "claim": "The harbour had a lighthouse.",
+      "excerpt": "The river market traded rice, salt and coconut oil.",
+      "acceptable": ["insufficient"]
+    }
+  ]
+}

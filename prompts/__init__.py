@@ -1,0 +1,12 @@
+"""Versioned prompt templates. See prompts/base.py for the versioning rules."""
+
+from prompts.base import PromptTemplate
+from prompts.claim_extraction import CLAIM_EXTRACTION
+from prompts.creative_ideation import CREATIVE_IDEATION
+from prompts.evidence_support import EVIDENCE_SUPPORT
+from prompts.health_check import HEALTH_CHECK
+from prompts.research_plan import RESEARCH_PLAN
+
+REGISTRY: dict[str, PromptTemplate] = {t.name: t for t in (HEALTH_CHECK, RESEARCH_PLAN, CLAIM_EXTRACTION, EVIDENCE_SUPPORT, CREATIVE_IDEATION)}
+
+__all__ = ["PromptTemplate", "REGISTRY", "HEALTH_CHECK", "RESEARCH_PLAN", "CLAIM_EXTRACTION", "EVIDENCE_SUPPORT", "CREATIVE_IDEATION"]

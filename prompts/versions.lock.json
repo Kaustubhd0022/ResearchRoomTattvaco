@@ -1,0 +1,22 @@
+{
+  "claim_extraction": {
+    "version": 3,
+    "sha256": "d3f048017207d6c7f7c4be7196315a0c0c2644b02abe47ee49e6a9175b0fe971"
+  },
+  "creative_ideation": {
+    "version": 5,
+    "sha256": "e964e62658f407c1f5dffda67cb5e47139a7b2e497a28a54cdbe96b97c1d17e1"
+  },
+  "evidence_support": {
+    "version": 1,
+    "sha256": "72e35354e97f0d18a2d0f78b4d63fc42b8674440478839f24e0d596cb5674394"
+  },
+  "health_check": {
+    "version": 1,
+    "sha256": "d52d0ebe9533db36b012f3adaf3c4398e7ab74009c37a406fa5161860b1f2de7"
+  },
+  "research_plan": {
+    "version": 1,
+    "sha256": "c4c7a4539436270537c8fdede3a991b78d93002cd8739c1305fb718cba9366f4"
+  }
+}

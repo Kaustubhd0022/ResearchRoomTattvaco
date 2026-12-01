@@ -1,0 +1,20 @@
+{
+  "dataset": "creative_ideation",
+  "version": 5,
+  "prompt": "creative_ideation v5",
+  "notes": "Synthetic claims written for testing; they describe no real people or events.",
+  "cases": [
+    {
+      "id": "harbour-town",
+      "question": "How did seasonal winds shape life in a fictional harbour town?",
+      "purpose": "Development research for a limited series",
+      "count": 3,
+      "claims": [
+        {"text": "Ships left the harbour in late August once the seasonal winds eased.", "status": "supported"},
+        {"text": "The harbour clerk complained that the customs house was badly run.", "status": "supported"},
+        {"text": "The river market traded rice, salt and coconut oil twice a week.", "status": "supported"},
+        {"text": "A merchant guild controlled the pepper trade.", "status": "disputed"}
+      ]
+    }
+  ]
+}

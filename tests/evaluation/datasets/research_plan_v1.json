@@ -1,0 +1,68 @@
+{
+  "dataset": "research_plan",
+  "version": 1,
+  "prompt": "research_plan v1",
+  "notes": "Benchmark questions for the research planner (spec §11.5). Checks are structural and policy checks, not judgements of historical accuracy.",
+  "cases": [
+    {
+      "id": "historical-trade",
+      "category": "historical research",
+      "title": "Monsoon ports",
+      "question": "How did the timing of the monsoon shape trade at ports on India's west coast before 1800?",
+      "purpose": "Development research for a limited series",
+      "geography": "Konkan and Malabar coasts",
+      "period": "1500-1800",
+      "categories": "History, Economy",
+      "depth": "standard",
+      "expect": {"contested": false, "sensitive": false}
+    },
+    {
+      "id": "contested-accounts",
+      "category": "conflicting historical accounts",
+      "title": "Disputed origin story",
+      "question": "Why do written records and local oral traditions give different accounts of how a coastal town's annual boat festival began?",
+      "purpose": "Documentary research",
+      "geography": "Coastal Odisha",
+      "period": "19th and 20th centuries",
+      "categories": "Traditions, Communities, History",
+      "depth": "standard",
+      "expect": {"contested": true, "sensitive": true}
+    },
+    {
+      "id": "community-practice",
+      "category": "cultural research / sensitive community",
+      "title": "Healing practices",
+      "question": "How have traditional healing practices of a forest-dwelling Adivasi community changed since forest-rights legislation?",
+      "purpose": "Docuseries development",
+      "geography": "Central India",
+      "period": "2006-present",
+      "categories": "Communities, Culture, Society",
+      "depth": "deep investigation",
+      "expect": {"contested": true, "sensitive": true}
+    },
+    {
+      "id": "geography",
+      "category": "geography",
+      "title": "Vanishing river island",
+      "question": "How has erosion changed life and land ownership on river islands in the Brahmaputra over the last century?",
+      "purpose": "Feature documentary",
+      "geography": "Assam",
+      "period": "1920-present",
+      "categories": "Geography, Society",
+      "depth": "quick scan",
+      "expect": {"contested": false, "sensitive": true}
+    },
+    {
+      "id": "unusual-profession",
+      "category": "social history",
+      "title": "Dabbawalas before Bombay's growth",
+      "question": "What do we know about how lunchbox-delivery work in Bombay was organised in its earliest decades, and where are the gaps?",
+      "purpose": "Short film research",
+      "geography": "Mumbai",
+      "period": "1890-1950",
+      "categories": "History, Society, Economy",
+      "depth": "quick scan",
+      "expect": {"contested": false, "sensitive": false}
+    }
+  ]
+}
