@@ -3,6 +3,7 @@
 .env.*
 !.env.example
 .streamlit/secrets.toml
+.streamlit/community-cloud-secrets.toml
 
 # Python
 __pycache__/
